@@ -1,0 +1,6 @@
+.venv/
+dados/
+servidor.log
+__pycache__/
+voz/
+*.log

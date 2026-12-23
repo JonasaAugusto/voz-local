@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#161616">
+<title>Conversar com IA</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23262626'/><path d='M8 13v6M13 9v14M18 12v8M23 14v4' stroke='%23fff' stroke-width='2.4' stroke-linecap='round'/></svg>">
+<style>
+  :root { color-scheme:dark; --side:#161616; --bg:#1c1c1c; --raise:#272727; --hover:#ffffff0d; --press:#ffffff08; --line:#ffffff14; --text:#f2f2f2; --dim:#a3a3a3; --err:#ff9a8d; --live:#7fd6ae }
+  * { box-sizing:border-box }
+  html,body { height:100% }
+  body { margin:0; display:grid; grid-template-columns:minmax(0,1fr); background:var(--bg); color:var(--text); font:14px/1.5 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif; user-select:none; cursor:default; overflow:hidden }
+  button { font:inherit; color:inherit; background:none; border:0; border-radius:5px; cursor:default; padding:0 }
+  :focus-visible { outline:2px solid var(--text); outline-offset:1px }
+  svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.5; stroke-linecap:round; stroke-linejoin:round; display:block }
+  ::-webkit-scrollbar { width:10px } ::-webkit-scrollbar-thumb { background:#ffffff26; border:3px solid transparent; background-clip:content-box; border-radius:5px }
+
+  body.side { grid-template-columns:232px minmax(0,1fr) }
+  aside { background:var(--side); border-right:1px solid var(--line); display:none; flex-direction:column; min-height:0; padding:8px }
+  body.side aside { display:flex }
+  .top { display:flex; gap:4px } .top #new { flex:1 }
+  #new { display:flex; align-items:center; gap:10px; height:36px; padding:0 10px; text-align:left }
+  #new:hover, .c:hover, .icon:hover { background:var(--hover) } #new:active, .icon:active { background:var(--press); color:var(--dim) }
+  #list { flex:1; overflow-y:auto; margin-top:8px }
+  .c { display:flex; align-items:center; border-radius:5px; height:34px }
+  .c.on { background:var(--raise) }
+  .c .t { flex:1; min-width:0; height:100%; padding:0 10px; text-align:left; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:var(--dim) }
+  .c.on .t, .c:hover .t { color:var(--text) }
+  .c .x { opacity:0; padding:4px 8px; margin-right:2px; color:var(--dim); font-size:12px }
+  .c:hover .x, .c .x:focus-visible, .c .x.sure { opacity:1 } .c .x:hover { color:var(--text) } .c .x.sure { color:var(--err) }
+
+  #chat { display:flex; flex-direction:column; min-width:0; min-height:0; position:relative }
+  #log { flex:1; overflow-y:auto; padding:52px 24px 12px }
+  #log > * { max-width:680px; margin:0 auto 20px }
+  .m { white-space:pre-wrap; overflow-wrap:anywhere; font-size:15px; line-height:1.6; user-select:text; cursor:text }
+  .m.user { display:flex; flex-direction:column; align-items:flex-end; gap:6px }
+  .m.user > span { background:var(--raise); padding:8px 13px; border-radius:18px; max-width:85% }
+  .m img { max-width:240px; max-height:200px; border-radius:6px }
+  .m small { color:var(--dim); font-size:13px }
+  #empty { position:absolute; inset:0 0 130px; display:none; place-items:center; color:var(--dim); font-size:15px; pointer-events:none }
+  body.empty #empty { display:grid }
+
+  #dock { padding:0 24px 16px } #dock > * { max-width:680px; margin:0 auto }
+  #status { height:26px; display:flex; align-items:center; gap:10px; color:var(--dim); font-size:13px }
+  #status.err { color:var(--err) }
+  #bars { display:flex; align-items:center; gap:2px; height:16px } #bars i { width:2px; height:2px; border-radius:1px; background:currentColor }
+  body[data-s=off] #bars { display:none }
+  body[data-s=listening] #bars, body[data-s=hearing] #bars { color:var(--live) }
+  form { display:flex; align-items:center; gap:4px; background:var(--raise); border:1px solid var(--line); border-radius:26px; padding:6px }
+  form:focus-within { border-color:#ffffff40 }
+  #text { flex:1; min-width:0; height:36px; border:0; outline:0; background:none; color:var(--text); font:inherit; font-size:15px; padding:0 6px; user-select:text; cursor:text }
+  #text::placeholder { color:var(--dim) }
+  .icon { width:36px; height:36px; display:grid; place-items:center; flex:none }
+  form .icon { border-radius:50% }
+  #send { background:var(--text); color:#161616 } #send:hover { background:#fff } #send:active { background:#cfcfcf; color:#161616 }
+  #text:placeholder-shown ~ #send { display:none }
+  #mic { padding:0 14px; display:flex; align-items:center; gap:8px; height:36px; border-radius:18px; background:var(--text); color:#161616; font-weight:600 }
+  #mic:active { background:#cfcfcf }
+  /* chamada: só a esfera, a última troca, anexo e envio */
+  #call { display:none; flex:none; flex-direction:column; align-items:center; padding:44px 0 6px }
+  #orb { width:168px; height:168px; border-radius:50%; background:linear-gradient(#e9f4ff,#5aa9f5 55%,#1f6fd6); transition:filter .3s,opacity .3s }
+  #callbar { display:none; justify-content:center; gap:12px; padding:2px 0 14px }
+  #callbar button { width:48px; height:48px; border-radius:50%; display:grid; place-items:center; background:var(--raise) }
+  #callbar button:hover { background:#333 } #callbar svg { width:21px; height:21px }
+  #mute[aria-pressed=true] { background:var(--text); color:#161616 } #mute[aria-pressed=true]:hover { background:#fff }
+  #mute[aria-pressed=false] .slash { display:none }
+  #callbar #end { background:#d93a2f; color:#fff } #callbar #end:hover { background:#e5493e }
+  body.call #call, body.call #callbar { display:flex }
+  body.call #mic, body.call #empty, body.call #bars, body.call .old { display:none }
+  body.call #status { justify-content:center; text-align:center; height:auto; min-height:26px; margin-bottom:10px }
+  body.call.muted #orb { filter:grayscale(1); opacity:.5 }
+  body.call #log { padding-top:14px } body.call #log > * { max-width:460px; margin-bottom:12px }
+  body.call .m.user { align-items:center } body.call .m.user > span { background:none; padding:0; color:var(--dim); text-align:center; max-width:100% }
+  body.call .m img { max-height:110px }
+  body.call form { max-width:460px }
+  #files { display:flex; flex-wrap:wrap; gap:6px }
+  #files div { display:flex; align-items:center; gap:8px; background:var(--raise); border-radius:6px; padding:5px 10px; margin-bottom:8px; font-size:13px }
+  #files img { height:30px; border-radius:3px } #files button { color:var(--dim) } #files button:hover { color:var(--text) }
+  body.drag #chat { box-shadow:inset 0 0 0 2px var(--dim) }
+  #menu { position:absolute; top:8px; left:8px; z-index:1; background:var(--bg) } body.side #menu { display:none }
+  @media (max-width:680px) {
+    body.side { grid-template-columns:minmax(0,1fr) } aside { position:fixed; inset:0 auto 0 0; width:240px; z-index:2; box-shadow:0 0 40px #0009 }
+    #log, #dock { padding-left:14px; padding-right:14px }
+  }
+</style>
+</head>
+<body data-s="off" class="empty">
+<aside aria-label="Conversas">
+  <div class="top"><button id="new"><svg viewBox="0 0 20 20"><path d="M10 4v12M4 10h12"/></svg>Nova conversa</button><button id="hide" class="icon" aria-label="Recolher barra lateral" title="Recolher barra lateral"><svg viewBox="0 0 20 20"><rect x="3" y="4" width="14" height="12" rx="2"/><path d="M8 4v12"/></svg></button></div>
+  <div id="list"></div>
+</aside>
+<section id="chat">
+  <button id="menu" class="icon" aria-label="Mostrar conversas" title="Mostrar conversas"><svg viewBox="0 0 20 20"><rect x="3" y="4" width="14" height="12" rx="2"/><path d="M8 4v12"/></svg></button>
+  <div id="call"><canvas id="orb" width="336" height="336" aria-hidden="true"></canvas></div>
+  <div id="log"></div>
+  <div id="empty">Clique em Falar e comece a conversa</div>
+  <div id="dock">
+    <div id="status" role="status"><span id="bars" aria-hidden="true"></span><span id="label"></span></div>
+    <div id="callbar">
+      <button type="button" id="mute" aria-pressed="false" aria-label="Silenciar microfone" title="Silenciar microfone (Ctrl+M)"><svg viewBox="0 0 20 20"><rect x="7.5" y="2.5" width="5" height="9" rx="2.5"/><path d="M4.5 9.5a5.5 5.5 0 0 0 11 0M10 15v2.5"/><path class="slash" d="M3 3l14 14"/></svg></button>
+      <button type="button" id="end" aria-label="Encerrar chamada" title="Encerrar chamada (F2)"><svg viewBox="0 0 20 20"><path d="M5 5l10 10M15 5L5 15"/></svg></button>
+    </div>
+    <div id="files"></div>
+    <form id="form">
+      <button type="button" class="icon" id="attach" aria-label="Anexar foto ou documento" title="Anexar foto ou documento"><svg viewBox="0 0 20 20"><path d="M10 4v12M4 10h12"/></svg></button>
+      <input type="text" id="text" placeholder="Digite uma mensagem" aria-label="Mensagem" autocomplete="off">
+      <button class="icon" id="send" aria-label="Enviar" title="Enviar (Enter)"><svg viewBox="0 0 20 20"><path d="M10 16V4M5 9l5-5 5 5"/></svg></button>
+      <button type="button" id="mic" title="Conversar por voz (F2)"><svg viewBox="0 0 20 20"><rect x="7.5" y="2.5" width="5" height="9" rx="2.5"/><path d="M4.5 9.5a5.5 5.5 0 0 0 11 0M10 15v2.5"/></svg><span>Falar</span></button>
+    </form>
+  </div>
+</section>
+<input type="file" id="pick" hidden multiple accept="image/*,.pdf,.docx,.txt,.md,.csv,.json,.log,.xml,.html">
+<script>
+const $ = id => document.getElementById(id), body = document.body;
+const LABEL = { off:"", listening:"Ouvindo", hearing:"Ouvindo você", thinking:"Pensando", speaking:"Falando. É só falar para interromper" };
+const SILENCE_MS = 650, MIN_SPEECH_MS = 200, PREROLL_MS = 400, MAX_MS = 60000;
+let ws, turn = 0, micOn = false, muted = false, busy = false, aiEl = null, files = [], fileId = 0, starting = false, conv = "last", reloadWanted = false;
+
+function status(s, err) { body.dataset.s = s; $("label").textContent = err || (muted && s === "listening" ? "Microfone silenciado" : LABEL[s]); $("status").classList.toggle("err", !!err); }
+const warn = t => status(body.dataset.s, t);
+function idle() { status(micOn ? "listening" : "off"); if (reloadWanted) reload(); }
+const bars = Array.from({ length:14 }, () => $("bars").appendChild(document.createElement("i")));
+let levels = Array(14).fill(0);
+function meter(v) { levels = [...levels.slice(1), v]; bars.forEach((b, i) => b.style.height = 2 + levels[i] * 14 + "px"); }
+
+/* ---------- servidor ---------- */
+const online = () => ws.readyState === 1;
+const send = o => online() && ws.send(JSON.stringify(o));
+function connect() {
+  ws = new WebSocket(`ws://${location.host}/ws`);
+  ws.onopen = () => { idle(); send({ type:"turn", turn }); send({ type:"open", id:conv }); };
+  ws.onclose = () => { files = []; drawFiles(); stopAudio(); dropRec(); waiting = 0; busy = false; status(micOn ? "listening" : "off", "Reconectando ao servidor"); setTimeout(connect, 1000); };
+  ws.onmessage = e => {
+    const m = JSON.parse(e.data);
+    switch (m.type) {
+      case "reload": reloadWanted = true; if (!busy && !playing() && !rec && !waiting && !files.length && !$("text").value) reload(); return;
+      case "list": conv = m.current; return drawList(m.items);
+      case "history":
+        aiEl = null; $("log").replaceChildren();
+        for (const x of m.messages) x.papel === "user" ? addUser(x.texto, x.anexos.map(a => ({ name:a.nome, url:a.img && "/img/" + a.id }))) : bubble("ai").append(x.texto);
+        body.classList.toggle("empty", !m.messages.length); if (body.classList.contains("call")) archive(); bottom(); return;
+      case "heard": return heard(m);
+      case "file": { const f = files.find(f => f.id === m.id); if (f) { f.ready = true; f.note = m.note; drawFiles(); } return; }
+      case "file_error": files = files.filter(f => f.id !== m.id); drawFiles(); return warn(m.text);
+    }
+    if (m.turn !== turn) return;
+    if (m.type === "delta") { aiEl ??= bubble("ai"); aiEl.append(m.text); bottom(); }
+    else if (m.type === "audio") enqueue(m.data, m.turn);
+    else if (m.type === "done") { busy = false; decoding.then(() => active() || rec || waiting || idle()); }
+    else if (m.type === "error") { busy = false; status(micOn ? "listening" : "off", m.text); }
+  };
+}
+function reload() { if (micOn) sessionStorage.mic = "1"; location.reload(); }
+const active = () => busy || playing();
+function newTurn() { stopAudio(); aiEl = null; busy = false; turn++; send({ type:"turn", turn }); }
+
+/* ---------- conversas ---------- */
+function drawList(items) {
+  $("list").replaceChildren(...items.map(c => {
+    const d = document.createElement("div"), t = document.createElement("button"), x = document.createElement("button");
+    d.className = "c" + (c.id === conv ? " on" : ""); t.className = "t"; x.className = "x";
+    t.textContent = t.title = c.titulo; x.textContent = "Apagar"; x.setAttribute("aria-label", "Apagar " + c.titulo);
+    if (c.id === conv) t.setAttribute("aria-current", "true");
+    t.onclick = () => go(c.id);
+    x.onclick = () => { if (x.classList.contains("sure")) { if (c.id === conv) newTurn(); send({ type:"delete", id:c.id }); } else { x.className = "x sure"; x.textContent = "Confirmar"; } };
+    x.onblur = x.onmouseleave = () => { x.className = "x"; x.textContent = "Apagar"; };
+    d.append(t, x); return d;
+  }));
+}
+function go(id) { newTurn(); files = []; drawFiles(); dropRec(); waiting = 0; if (narrow.matches) side(false); send({ type:"open", id }); idle(); }
+$("new").onclick = () => { go(null); $("text").focus(); };
+/* barra lateral: a escolha vale para a janela larga; na chamada ou em janela estreita ela começa recolhida */
+const narrow = matchMedia("(max-width:680px)");
+const side = on => body.classList.toggle("side", on);
+const sideAuto = () => side(!narrow.matches && !body.classList.contains("call") && localStorage.side !== "0");
+const sideSet = on => { side(on); if (!narrow.matches && !body.classList.contains("call")) localStorage.side = on ? "1" : "0"; };
+$("menu").onclick = e => { e.stopPropagation(); sideSet(true); $("hide").focus({ focusVisible:false }); };
+$("hide").onclick = () => sideSet(false);
+$("chat").addEventListener("click", () => narrow.matches && side(false));
+narrow.addEventListener("change", sideAuto); sideAuto();
+
+const bottom = () => { $("log").scrollTop = $("log").scrollHeight; };
+function bubble(cls) { const d = document.createElement("div"); d.className = "m " + cls; $("log").append(d); body.classList.remove("empty"); bottom(); return d; }
+function archive() { for (const x of $("log").children) x.classList.add("old"); }
+function addUser(text, atts) {
+  if (body.classList.contains("call")) archive(); // na chamada só a troca atual fica visível
+  const d = bubble("user"), s = document.createElement("span");
+  for (const f of atts) {
+    if (f.url) { const i = new Image(); i.onload = bottom; i.src = f.url; i.alt = f.name; d.append(i); }
+    else { const n = document.createElement("small"); n.textContent = f.name; d.append(n); }
+  }
+  s.textContent = text; d.append(s); bottom();
+}
+function sent(text) { addUser(text, files.filter(f => f.ready)); files = files.filter(f => !f.ready); drawFiles(); }
+$("form").onsubmit = e => {
+  e.preventDefault();
+  const t = $("text").value.trim(); if (!t || !online()) return;
+  if (files.some(f => !f.ready)) return warn("Aguarde o anexo terminar de carregar.");
+  outCtx(); ask(t); $("text").value = "";
+};
+function ask(t) { newTurn(); busy = true; sent(t); status("thinking"); send({ type:"text", text:t }); }
+addEventListener("keydown", e => {
+  if (e.key === "Escape") { if (narrow.matches && body.classList.contains("side")) side(false); else if (active()) { newTurn(); idle(); } }
+  if (e.key === "F2") { e.preventDefault(); $(micOn ? "end" : "mic").click(); }
+  if (e.ctrlKey && e.key.toLowerCase() === "m" && micOn) { e.preventDefault(); $("mute").click(); }
+});
+addEventListener("contextmenu", e => { if (!e.target.closest(".m,input")) e.preventDefault(); });
+
+/* ---------- anexos ---------- */
+function drawFiles() {
+  $("files").replaceChildren(...files.map(f => {
+    const d = document.createElement("div");
+    if (f.url) { const i = new Image(); i.src = f.url; i.alt = ""; d.append(i); }
+    d.append(f.name + (f.ready ? (f.note ? ` (${f.note})` : "") : " (lendo)"));
+    const x = document.createElement("button"); x.textContent = "Remover"; x.setAttribute("aria-label", "Remover " + f.name);
+    x.onclick = () => { files = files.filter(o => o !== f); send({ type:"detach", id:f.id }); drawFiles(); };
+    d.append(x); return d;
+  }));
+}
+const b64 = blob => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result.split(",")[1]); r.onerror = no; r.readAsDataURL(blob); });
+async function addFile(file) {
+  if (file.size > 40e6) return warn("Arquivo muito grande (máximo 40 MB).");
+  const f = { id:++fileId, name:file.name || "imagem.png" };
+  try {
+    let blob = file, name = f.name;
+    if (file.type.startsWith("image/")) { // reduz a foto: mais rápido e cabe na VRAM
+      const bmp = await createImageBitmap(file), k = Math.min(1, 1280 / Math.max(bmp.width, bmp.height));
+      const c = document.createElement("canvas"); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+      const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(bmp, 0, 0, c.width, c.height);
+      blob = await new Promise(r => c.toBlob(r, "image/jpeg", .9)); name = f.name.replace(/\.\w+$/, "") + ".jpg"; f.url = URL.createObjectURL(blob);
+    }
+    files.push(f); drawFiles(); send({ type:"file", id:f.id, name, data:await b64(blob) });
+  } catch { files = files.filter(o => o !== f); drawFiles(); warn("Não consegui abrir " + f.name); }
+}
+$("attach").onclick = () => $("pick").click();
+$("pick").onchange = e => { [...e.target.files].forEach(addFile); e.target.value = ""; };
+addEventListener("paste", e => [...e.clipboardData.files].forEach(addFile));
+addEventListener("dragover", e => { e.preventDefault(); body.classList.add("drag"); });
+addEventListener("dragleave", e => { if (!e.relatedTarget) body.classList.remove("drag"); });
+addEventListener("drop", e => { e.preventDefault(); body.classList.remove("drag"); [...e.dataTransfer.files].forEach(addFile); });
+
+/* ---------- voz da IA ---------- */
+let out, gain, tap, playAt = 0, sources = new Set(), decoding = Promise.resolve();
+function outCtx() { if (!out) { out = new AudioContext(); gain = out.createGain(); tap = out.createAnalyser(); tap.fftSize = 512; gain.connect(tap).connect(out.destination); } if (out.state === "suspended") out.resume(); return out; }
+const playing = () => sources.size > 0;
+function enqueue(data, t) {
+  decoding = decoding.then(async () => {
+    const buf = await outCtx().decodeAudioData(Uint8Array.from(atob(data), c => c.charCodeAt(0)).buffer);
+    if (t !== turn) return;
+    const s = out.createBufferSource(); s.buffer = buf; s.connect(gain);
+    playAt = Math.max(playAt, out.currentTime + .02); s.start(playAt); playAt += buf.duration;
+    sources.add(s); if (body.dataset.s !== "hearing") status("speaking");
+    s.onended = () => { sources.delete(s); if (!playing() && t === turn && !rec && !waiting) busy ? status("thinking") : idle(); };
+  }).catch(console.error);
+}
+function stopAudio() { for (const s of sources) { s.onended = null; s.stop(); } sources.clear(); playAt = 0; duck(false); }
+function duck(on) { gain?.gain.setTargetAtTime(on ? .5 : 1, out.currentTime, .06); }
+
+/* ---------- microfone e detecção de fala ---------- */
+const WORKLET = `registerProcessor("cap", class extends AudioWorkletProcessor {
+  constructor() { super(); this.b = new Float32Array(480); this.n = 0; }
+  process([i]) { if (i[0]) for (const v of i[0]) { this.b[this.n++] = v; if (this.n === 480) { this.port.postMessage(this.b.slice()); this.n = 0; } } return true; }
+})`;
+/* O volume só abre uma suspeita. Quem confirma que é fala é o servidor: detector de voz + palavras reconhecidas.
+   Até lá a IA continua falando, então espirro, tosse ou batida não a interrompem. */
+const PROBE_MS = 450;
+let inCtx, stream, pre = [], rec = null, loud = 0, quiet = 0, noise = .004, level = 0;
+let uid = 0, sure = false, probing = false, probedAt = 0, waiting = 0;
+function dropRec() { rec = null; loud = quiet = 0; sure = probing = false; duck(false); }
+function upload(mode, frames) {
+  const buf = new ArrayBuffer(8 + frames.length * 960), pcm = new Int16Array(buf, 8);
+  new Uint32Array(buf, 0, 2).set([uid, mode]);
+  frames.forEach((r, i) => r.forEach((v, j) => pcm[i * 480 + j] = Math.max(-1, Math.min(1, v)) * 32767));
+  ws.send(buf);
+}
+function finish() { // fim da fala: o texto decide se vira mensagem
+  const frames = rec, wasSure = sure; dropRec();
+  if (!online()) return;
+  waiting = uid; upload(0, frames);
+  if (!active() || wasSure) status("thinking");
+}
+function heard(m) {
+  if (m.mode === 0) {
+    if (m.id !== waiting && !m.text) return;
+    if (m.id === waiting) waiting = 0;
+    if (!micOn) return;
+    if (m.text) { ask(m.text); if (rec) sure = false; } else if (!active() && !rec) idle();
+    return;
+  }
+  if (!rec || m.id !== uid) return;
+  if (m.mode === 3) { if (!sure && playing()) duck(true); return; } // parece voz: abaixa o volume enquanto confirma
+  probing = false;
+  if (!m.voice) { // só barulho: descarta e se acostuma com ele
+    if (rec.length * 30 > 1500) { noise = Math.min(.03, Math.max(noise, level / 3)); dropRec(); active() || waiting || idle(); }
+    return;
+  }
+  if (m.text && !sure) { sure = true; if (active()) newTurn(); status("hearing"); }
+  if (m.tail >= SILENCE_MS && rec.length * 30 > 1200) finish(); // parou de falar, mesmo com ruído de fundo
+}
+function frame(f) { // 30 ms a 16 kHz
+  let sum = 0; for (const v of f) sum += v * v;
+  const rms = level = Math.sqrt(sum / f.length); meter(Math.min(1, rms * 9));
+  const limit = Math.max(.012, noise * 3) * (playing() ? 1.5 : 1), voice = rms > limit;
+  if (!rec) {
+    if (!voice && !playing()) noise = Math.min(.03, noise * .97 + rms * .03);
+    pre.push(f); if (pre.length > (PREROLL_MS + MIN_SPEECH_MS) / 30) pre.shift();
+    loud = voice ? loud + 30 : Math.max(0, loud - 15);
+    if (loud >= MIN_SPEECH_MS && online()) { rec = pre; pre = []; quiet = 0; uid++; sure = probing = false; probedAt = rec.length; if (!active()) status("hearing"); }
+    return;
+  }
+  rec.push(f); quiet = rms > limit * .7 ? 0 : quiet + 30;
+  if (quiet >= SILENCE_MS || rec.length * 30 > MAX_MS) return finish();
+  if (!probing && online() && (rec.length - probedAt) * 30 >= PROBE_MS) {
+    probing = true; probedAt = rec.length;
+    upload(active() && !sure ? 2 : 1, rec.slice(-200)); // últimos 6 s
+  }
+}
+async function micStart() {
+  stream = await navigator.mediaDevices.getUserMedia({ audio:{ echoCancellation:true, noiseSuppression:true, autoGainControl:true, channelCount:1 } });
+  inCtx = new AudioContext({ sampleRate:16000 });
+  await inCtx.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET], { type:"text/javascript" })));
+  const node = new AudioWorkletNode(inCtx, "cap", { numberOfOutputs:0 });
+  node.port.onmessage = e => micOn && frame(e.data);
+  inCtx.createMediaStreamSource(stream).connect(node);
+}
+$("mic").onclick = async () => {
+  if (starting || micOn) return;
+  outCtx(); starting = true;
+  try { await micStart(); micOn = true; setMuted(false); callView(true); active() || idle(); }
+  catch (e) { status("off", e.name === "NotAllowedError" ? "Permita o uso do microfone nesta janela e clique em Falar de novo." : e.name === "NotFoundError" ? "Nenhum microfone encontrado." : "Microfone indisponível: " + e.message); }
+  starting = false;
+};
+$("end").onclick = () => {
+  if (!micOn) return;
+  micOn = false; stream.getTracks().forEach(t => t.stop()); inCtx.close(); dropRec(); pre = []; waiting = 0;
+  setMuted(false); newTurn(); callView(false); idle();
+};
+function setMuted(on) {
+  muted = on; stream?.getAudioTracks().forEach(t => t.enabled = !on); body.classList.toggle("muted", on);
+  $("mute").setAttribute("aria-pressed", on);
+  if (on) { dropRec(); pre = []; }
+}
+$("mute").onclick = () => { setMuted(!muted); active() || waiting || idle(); };
+
+/* ---------- tela da chamada ---------- */
+const CALL_W = 420, CALL_H = 640;
+let big = JSON.parse(sessionStorage.big || "null"); // tamanho da janela antes da chamada
+function callView(on) {
+  body.classList.toggle("call", on); sideAuto();
+  if (on) {
+    archive(); drawOrb();
+    if (!big && outerWidth > CALL_W + 40) { big = [outerWidth, outerHeight, screenX, screenY]; sessionStorage.big = JSON.stringify(big); resizeTo(CALL_W, CALL_H); moveTo(big[2] + (big[0] - CALL_W) / 2, big[3] + Math.max(0, (big[1] - CALL_H) / 2)); }
+  } else {
+    for (const x of $("log").children) x.classList.remove("old");
+    if (big) { moveTo(big[2], big[3]); resizeTo(big[0], big[1]); big = null; delete sessionStorage.big; }
+    bottom();
+  }
+}
+const gl = $("orb").getContext("webgl", { alpha:true, antialias:true });
+const FRAG = `precision mediump float; uniform float t,a,s; 
+float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5);}
+float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
+float fbm(vec2 p){float v=0.,w=.5;for(int i=0;i<4;i++){v+=w*n(p);p=p*2.03+7.1;w*=.5;}return v;}
+void main(){vec2 p=gl_FragCoord.xy/168.-1.;float r=.8+.18*a+.015*sin(t*1.6),d=length(p);vec2 q=p/r;
+vec2 w=vec2(fbm(q*1.4+t*.16),fbm(q*1.4-t*.13+5.));float c=fbm(q*1.5+w*(1.6+a)+vec2(0,-t*.22));
+float k=smoothstep(-.75,.75,q.y+(c-.5)*2.4);
+vec3 col=mix(vec3(.07,.36,.86),vec3(.36,.70,.98),smoothstep(0.,.5,k));col=mix(col,vec3(.95,.98,1.),smoothstep(.45,1.,k));
+col=mix(col,vec3(.62,.72,.88),s*.45);float m=smoothstep(r,r-.015,d);gl_FragColor=vec4(col*m,m);}`;
+let U = null, amp = 0, clock = 0, last = 0, orbOn = false;
+if (gl) {
+  const p = gl.createProgram();
+  for (const [k, src] of [[gl.VERTEX_SHADER, "attribute vec2 p;void main(){gl_Position=vec4(p,0,1);}"], [gl.FRAGMENT_SHADER, FRAG]]) { const s = gl.createShader(k); gl.shaderSource(s, src); gl.compileShader(s); gl.attachShader(p, s); }
+  gl.bindAttribLocation(p, 0, "p"); gl.linkProgram(p);
+  if (gl.getProgramParameter(p, gl.LINK_STATUS)) {
+    gl.useProgram(p); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    U = Object.fromEntries(["t", "a", "s"].map(k => [k, gl.getUniformLocation(p, k)])); $("orb").style.background = "none";
+  } else console.error(gl.getProgramInfoLog(p));
+}
+const calm = matchMedia("(prefers-reduced-motion:reduce)"), wave = new Uint8Array(512);
+function drawOrb() { if (U && !orbOn) { orbOn = true; last = performance.now(); requestAnimationFrame(tick); } }
+function tick(now) {
+  if (!body.classList.contains("call")) { orbOn = false; return; }
+  requestAnimationFrame(tick);
+  const dt = Math.min(.1, (now - last) / 1000), s = body.dataset.s; last = now;
+  let v = 0;
+  if (s === "speaking" && tap) { tap.getByteTimeDomainData(wave); let e = 0; for (const x of wave) e += (x - 128) ** 2; v = Math.sqrt(e / 512) / 128 * 4; }
+  else if (s === "hearing") v = level * 6;
+  amp += (Math.min(1, v) - amp) * Math.min(1, dt * 12);
+  clock += dt * (calm.matches ? .15 : s === "thinking" ? 2.6 : 1 + amp * 1.5);
+  gl.uniform1f(U.t, clock); gl.uniform1f(U.a, calm.matches ? 0 : amp); gl.uniform1f(U.s, s === "thinking" ? 1 : 0); gl.drawArrays(gl.TRIANGLES, 0, 3);
+}
+connect();
+if (sessionStorage.mic) { delete sessionStorage.mic; $("mic").click(); } // volta a ouvir após uma atualização
+</script>
+</body>
+</html>
